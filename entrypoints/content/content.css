@@ -1,8 +1,14 @@
-@import "tailwindcss"  prefix(sss);
-.alerts-border {
-  border: 1px #ff0000 solid;
-  animation: blink 1s;
-  animation-iteration-count: 3;
-}
+@import "tailwindcss";
 
-@keyframes blink { 50% { border-color:#fff ; }  }
+@theme {
+  /* 自定义字体大小 */
+  --font-size-xs: 10px;
+  --font-size-sm: 12px;
+  --font-size-lg: 18px;
+
+  /* 自定义颜色 */
+  --color-warning: #fe615a;
+  --color-primary: #3072f6;
+  --color-secondary: #f4f8fe;
+  --color-info: #aaa;
+}

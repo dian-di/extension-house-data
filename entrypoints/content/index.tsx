@@ -1,5 +1,8 @@
-import { $$, getEle, scrollAndBlink } from '@/lib'
+import { $$, createShadowContainer, getEle, scrollAndBlink, injectBorderStyles } from '@/lib'
+import { h } from '@/core/jsx-runtime'
+// 导入 content.css 确保它被 Tailwind 编译，但会在 manifest hooks 中移除自动注入
 import './content.css'
+
 interface DynamicObject {
   [key: string]: string | number | null
 }
@@ -71,6 +74,9 @@ function getNum(number: number) {
 export default defineContentScript({
   matches: ['<all_urls>'],
   async main() {
+      // 注入border.css到页面（影响原网页样式）
+      await injectBorderStyles()
+      
       const areaInfo: AreaInfo = getAreaInfo()
       if (!areaInfo.size) return
       const priceEle = getEle('.price-container .price')
@@ -83,9 +89,9 @@ export default defineContentScript({
       if (!priceEle || !areaEle) return
     
       // 为priceEle添加类
-      priceEle.classList.add('sss-flex', 'sss-w-full')
-      priceTextEle?.classList.add('sss-flex-1')
-      unitEle?.classList.add('sss-mt-3', 'sss-ml-1')
+      priceEle.classList.add('flex', 'w-full')
+      priceTextEle?.classList.add('flex-1')
+      unitEle?.classList.add('mt-3', 'ml-1')
       const totalPriceEle = getEle('.total', priceEle)
       const housePrice = Number(totalPriceEle?.textContent)
       const unitPrice = Math.ceil((housePrice * 10000) / areaInfo.size)
@@ -101,7 +107,8 @@ export default defineContentScript({
       // 装修情况
       const labelList = $$('#introduction .label')
       const decorateEle = labelList.find((item) => item.textContent?.trim() === '装修情况')
-      const needRedecorate = decorateEle && decorateEle.nextSibling?.textContent?.trim() === '简装'
+      // TODO: 装修有精装、简装、毛坯
+      const needRedecorate = decorateEle && decorateEle.nextSibling?.textContent?.trim() !== '精装'
       let redecoratePriceLow = '0'
       let redecoratePriceMid = '0'
       let redecoratePriceHigh = '0'
@@ -112,62 +119,53 @@ export default defineContentScript({
       }
       // 跳转至测量/套内面积数据
       const goToAreaEle = () => {
-        let scrollTarget: HTMLElement | null = null
         let target: HTMLElement | null = null
         if (areaInfo.type === AreaType.Manual) {
-          scrollTarget = document.getElementById('layout')
           target = document.getElementById('infoList')
         } else {
-          scrollTarget = document.getElementById('introduction')
-          target = getAutoAreaEle() as HTMLElement | null
+          target = getAutoAreaEle() as HTMLElement
         }
-        if (!scrollTarget || !target) return
-        scrollAndBlink(scrollTarget)
+        if (!target) return
+        scrollAndBlink(target)
       }
     
       const goToTaxEle = () => {
-        const scrollTarget = getEle('.tab-tax') as HTMLElement
-        const target = taxElTarget as HTMLElement
-        if (!scrollTarget || !target) return
-        scrollAndBlink(scrollTarget)
+        if (!taxElTarget) return
+        scrollAndBlink(taxElTarget)
       }
     
       const goToDecorateEle = () => {
-        const scrollTarget = getEle('#introduction .content') as HTMLElement
         const target = decorateEle?.parentElement as HTMLElement
-        if (!scrollTarget || !target) return
-        scrollAndBlink(scrollTarget)
+        if (!target) return
+        scrollAndBlink(target)
       }
     
       const areaTarget = () => (
-        // biome-ignore lint/a11y/useValidAnchor: <explanation>
-        <a className="sss-cursor-pointer sss-text-primary" onClick={goToAreaEle}>
+        <a className="cursor-pointer text-primary" onClick={goToAreaEle}>
           {areaInfo.type === AreaType.Manual ? '测量面积' : '套内面积'}
         </a>
       )
     
       const taxTarget = () => (
-        // biome-ignore lint/a11y/useValidAnchor: <explanation>
-        <span className="sss-underline sss-text-green" onClick={goToTaxEle}>
+        <span className="underline text-green" onClick={goToTaxEle}>
           {tax}
         </span>
       )
     
       const decorateTarget = () => (
-        // biome-ignore lint/a11y/useValidAnchor: <explanation>
-        <a className="sss-cursor-pointer sss-text-primary" onClick={goToDecorateEle}>
-          {needRedecorate ? '简装' : '精装'}
+        <a className="cursor-pointer text-primary" onClick={goToDecorateEle}>
+          {needRedecorate ? '简装/毛坯' : '精装'}
         </a>
       )
     
       const priceInfoEle = (
-        <div className="sss-my-1">
-          <div className="sss-text-xs sss-text-info">
+        <div className="my-1">
+          <div className="text-xs text-info">
             {hasTaxInfo ? (
               <span>
-                <span className="sss-cursor-pointer sss-text-lg sss-font-semibold sss-text-warning hover:sss-underline">
+                <span className="cursor-pointer text-lg font-semibold text-warning hover:underline">
                   {taxTarget()}
-                  <span className="sss-text-xs sss-font-normal">万</span>
+                  <span className="text-xs font-normal">万</span>
                 </span>
                 税费
               </span>
@@ -175,41 +173,41 @@ export default defineContentScript({
               ''
             )}
             <span>
-              <span className="sss-text-lg sss-font-semibold sss-text-warning">
+              <span className="text-lg font-semibold text-warning">
                 {agencyFee[0].toFixed(2)}~{agencyFee[1].toFixed(2)}
-                <span className="sss-text-xs sss-font-normal">万</span>
+                <span className="text-xs font-normal">万</span>
               </span>
               中介费
             </span>
           </div>
-          <div className="sss-my-1 sss-text-xs sss-text-info">
-            <span className="sss-text-lg sss-font-semibold sss-text-warning">
+          <div className="my-1 text-xs text-info">
+            <span className="text-lg font-semibold text-warning">
               {totalPriceLow}~{totalPriceHigh}
-              <span className="sss-text-xs sss-font-normal">万</span>
+              <span className="text-xs font-normal">万</span>
             </span>
             购房总成本{hasTaxInfo ? '' : '(不含税费)'}
           </div>
-          <div className="sss-mt-2 sss-text-sm sss-text-info sss-border sss-border-primary sss-p-1 sss-rounded-sm sss-bg-secondary">
-            <div className="sss-mb-2">装修成本(当前房屋为{decorateTarget()})</div>
+          <div className="mt-2 text-sm text-info border border-primary p-1 rounded-sm bg-secondary">
+            <div className="mb-2">装修成本(当前房屋为{decorateTarget()})</div>
             <div>
               {needRedecorate ? (
-                <div className="sss-flex sss-items-center sss-justify-between">
-                  <div className="sss-font-semibold sss-text-warning">
-                    <div className="sss-text-sm sss-font-normal">{redecoratePriceLow}万</div>
-                    <div className="sss-text-xs sss-font-normal sss-text-info">(1000/㎡)</div>
+                <div className="flex items-center justify-between">
+                  <div className="font-semibold text-warning">
+                    <div className="text-sm font-normal">{redecoratePriceLow}万</div>
+                    <div className="text-xs font-normal text-info">(1000/㎡)</div>
                   </div>
-                  <div className="sss-font-semibold sss-text-warning">
-                    <div className="sss-text-sm sss-font-normal">{redecoratePriceMid}万</div>
-                    <div className="sss-text-xs sss-font-normal sss-text-info">(2000/㎡)</div>
+                  <div className="font-semibold text-warning">
+                    <div className="text-sm font-normal">{redecoratePriceMid}万</div>
+                    <div className="text-xs font-normal text-info">(2000/㎡)</div>
                   </div>
-                  <div className="sss-font-semibold sss-text-warning">
-                    <div className="sss-text-sm sss-font-normal">{redecoratePriceHigh}万</div>
-                    <div className="sss-text-xs sss-font-normal sss-text-info">(3000/㎡)</div>
+                  <div className="font-semibold text-warning">
+                    <div className="text-sm font-normal">{redecoratePriceHigh}万</div>
+                    <div className="text-xs font-normal text-info">(3000/㎡)</div>
                   </div>
                 </div>
               ) : (
-                <div className="sss-font-semibold sss-text-warning">
-                  0<span className="sss-text-xs sss-font-normal">万</span>
+                <div className="font-semibold text-warning">
+                  0<span className="text-xs font-normal">万</span>
                 </div>
               )}
             </div>
@@ -219,20 +217,20 @@ export default defineContentScript({
     
       // 测量/套内面积对应价格
       const finalPriceEle = (
-        <div className="final-price-ele sss-my-1 sss-flex sss-items-center">
-          <div className="sss-text-xs">
-            <span className="sss-text-lg sss-font-semibold sss-text-warning">{unitPrice}</span>元/平米
-            <span className="sss-text-info">(根据{areaTarget()}计算)</span>
+        <div className="final-price-ele my-1 flex items-center">
+          <div className="text-xs">
+            <span className="text-lg font-semibold text-warning">{unitPrice}</span>元/平米
+            <span className="text-info">(根据{areaTarget()}计算)</span>
           </div>
         </div>
       ) as unknown as HTMLElement
     
       // 测量/套内面积
       const finalAreaEle = (
-        <div className="final-area-ele sss-my-1 sss-flex sss-w-[150px] sss-items-center">
-          <div className="sss-text-xs">
-            <span className="sss-text-lg sss-font-semibold sss-text-warning">{areaInfo.size}</span>平米
-            <span className="sss-text-info">({areaTarget()})</span>
+        <div className="final-area-ele my-1 flex w-[150px] items-center">
+          <div className="text-xs">
+            <span className="text-lg font-semibold text-warning">{areaInfo.size}</span>平米
+            <span className="text-info">({areaTarget()})</span>
           </div>
         </div>
       ) as unknown as HTMLElement
@@ -241,23 +239,30 @@ export default defineContentScript({
       const efficiencyRatio = `${((areaInfo.size / totalAreaNumber) * 100).toFixed(2)}%`
     
       const efficiencyRatioEle = (
-        <div className="sss-flex sss-items-center">
-          <div className="sss-text-xs">
-            <span className="sss-text-lg sss-font-semibold sss-text-warning">{efficiencyRatio}</span>
+        <div className="flex items-center">
+          <div className="text-xs">
+            <span className="text-lg font-semibold text-warning">{efficiencyRatio}</span>
             <span>得房率</span>
-            <span className="sss-text-info">(根据{areaTarget()}计算)</span>
+            <span className="text-info">(根据{areaTarget()}计算)</span>
           </div>
         </div>
       ) as unknown as HTMLElement
     
       const subInfoEle = getEle('.subInfo', areaEle) as HTMLElement
+      
+      // 使用Shadow DOM隔离插入元素
+      const finalPriceShadowHost = await createShadowContainer(finalPriceEle)
+      const finalAreaShadowHost = await createShadowContainer(finalAreaEle)
+      const efficiencyRatioShadowHost = await createShadowContainer(efficiencyRatioEle)
+      const priceInfoShadowHost = await createShadowContainer(priceInfoEle)
+      
       getEle('.text', priceEle)?.insertBefore(
-        finalPriceEle,
+        finalPriceShadowHost,
         getEle('.text .tax', priceEle) as HTMLElement,
       )
-      areaEle.insertBefore(finalAreaEle, subInfoEle)
-      areaEle.insertBefore(efficiencyRatioEle, subInfoEle)
+      areaEle.insertBefore(finalAreaShadowHost, subInfoEle)
+      areaEle.insertBefore(efficiencyRatioShadowHost, subInfoEle)
       const priceContainer = getEle('.price-container .price div.text')
-      priceContainer?.appendChild(priceInfoEle)
+      priceContainer?.appendChild(priceInfoShadowHost)
   },
 })
